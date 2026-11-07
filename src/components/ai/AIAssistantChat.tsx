@@ -35,6 +35,7 @@ interface AIAssistantChatProps {
 }
 
 const QUICK_PROMPTS = [
+  { label: '☀️ Daily Standup', text: 'Generate a complete, professional daily standup report for my work sessions, accomplishments, blockers, and next steps.' },
   { label: '🎯 Daily Priorities', text: 'What are my top 3 priorities today based on my active tasks and projects?' },
   { label: '🏗️ Architecture Pattern', text: 'Recommend the best architecture pattern and data model for my active project.' },
   { label: '🔍 Debugging Checklist', text: 'Give me a systematic debugging protocol for solving full-stack Next.js and Supabase errors.' },

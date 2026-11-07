@@ -13,10 +13,13 @@ import {
   Archive,
   CheckCircle2,
   Clock,
+  FileDown,
+  Loader2,
 } from 'lucide-react';
 import { Project } from '@/types';
 import { formatDate } from '@/lib/utils';
 import { deleteProject, archiveProject } from '@/lib/actions/projects';
+import { exportProjectReportAction } from '@/lib/actions/reports';
 import ProjectFormModal from '@/components/projects/ProjectFormModal';
 
 interface ProjectDetailHeaderProps {
@@ -27,6 +30,29 @@ interface ProjectDetailHeaderProps {
 export default function ProjectDetailHeader({ project, taskStats }: ProjectDetailHeaderProps) {
   const router = useRouter();
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+
+  const handleExportHandover = async () => {
+    setIsExporting(true);
+    try {
+      const res = await exportProjectReportAction(project.id, 'markdown');
+      if (res.success && res.content) {
+        const blob = new Blob([res.content], { type: 'text/markdown;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.setAttribute('download', res.filename || `${project.name}_handover.md`);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+      }
+    } catch (err) {
+      console.error('Export error:', err);
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   const handleDelete = async () => {
     if (confirm(`Delete project "${project.name}" permanently?`)) {
@@ -107,6 +133,16 @@ export default function ProjectDetailHeader({ project, taskStats }: ProjectDetai
                 <Globe className="w-4 h-4" />
               </a>
             )}
+
+            <button
+              onClick={handleExportHandover}
+              disabled={isExporting}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-xs font-semibold rounded-xl transition-colors cursor-pointer"
+              title="Export complete project status, task breakdown & memory log as Markdown"
+            >
+              {isExporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileDown className="w-3.5 h-3.5" />}
+              <span>Handover Pack</span>
+            </button>
 
             <button
               onClick={() => setIsEditModalOpen(true)}

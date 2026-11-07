@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useState } from 'react';
-import { X, CheckSquare, Loader2 } from 'lucide-react';
+import { X, CheckSquare, Loader2, Mic, MicOff, Sparkles } from 'lucide-react';
 import { createTask, updateTask } from '@/lib/actions/tasks';
+import { parseVoiceTaskAction } from '@/lib/actions/ai';
 import { Task, TaskPriority, TaskStatus, Project, Milestone } from '@/types';
 
 interface TaskFormModalProps {
@@ -41,7 +42,76 @@ export default function TaskFormModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Voice Brain-Dump State
+  const [isListening, setIsListening] = useState(false);
+  const [isProcessingVoice, setIsProcessingVoice] = useState(false);
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
+
   if (!isOpen) return null;
+
+  const startVoiceRecording = () => {
+    if (typeof window === 'undefined') return;
+
+    const SpeechRecognition =
+      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+      setVoiceNotice('Speech recognition is not supported in this browser. Try Chrome or Edge.');
+      setTimeout(() => setVoiceNotice(null), 4000);
+      return;
+    }
+
+    try {
+      const recognition = new SpeechRecognition();
+      recognition.lang = 'en-US';
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+
+      setIsListening(true);
+      setVoiceNotice('Listening... Speak your task, priority, and deadline.');
+
+      recognition.onresult = async (event: any) => {
+        const transcript = event.results[0][0].transcript;
+        setIsListening(false);
+        setIsProcessingVoice(true);
+        setVoiceNotice(`Transcribing & parsing with Gemini: "${transcript}"`);
+
+        const res = await parseVoiceTaskAction(transcript);
+        setIsProcessingVoice(false);
+
+        if (res.task) {
+          setTitle(res.task.title);
+          if (res.task.description) setDescription(res.task.description);
+          if (res.task.dueDate) setDueDate(res.task.dueDate);
+          if (res.task.priority) {
+            const p = res.task.priority;
+            const mapped =
+              p === 'urgent' ? 'Urgent' : p === 'high' ? 'High' : p === 'low' ? 'Low' : 'Medium';
+            setPriority(mapped as TaskPriority);
+          }
+          setVoiceNotice('✨ Task fields auto-populated by Gemini!');
+          setTimeout(() => setVoiceNotice(null), 3500);
+        }
+      };
+
+      recognition.onerror = (event: any) => {
+        setIsListening(false);
+        setIsProcessingVoice(false);
+        setVoiceNotice(`Microphone notice: ${event.error || 'Access denied'}`);
+        setTimeout(() => setVoiceNotice(null), 3000);
+      };
+
+      recognition.onend = () => {
+        setIsListening(false);
+      };
+
+      recognition.start();
+    } catch {
+      setIsListening(false);
+      setVoiceNotice('Could not start microphone.');
+      setTimeout(() => setVoiceNotice(null), 3000);
+    }
+  };
 
   const handleAddTag = () => {
     if (tagInput.trim() && !tags.includes(tagInput.trim())) {
@@ -100,16 +170,58 @@ export default function TaskFormModal({
               {isEditing ? 'Edit Task' : 'Create New Task'}
             </h2>
           </div>
-          <button
-            onClick={onClose}
-            className="p-1 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-600 dark:hover:text-slate-200"
-          >
-            <X className="w-5 h-5" />
-          </button>
+
+          <div className="flex items-center gap-2">
+            {/* Voice Brain-Dump Button */}
+            <button
+              type="button"
+              onClick={startVoiceRecording}
+              disabled={isListening || isProcessingVoice}
+              title="Voice Brain-Dump: Speak your task, priority, and deadline"
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                isListening
+                  ? 'bg-rose-500 text-white animate-pulse shadow-md'
+                  : isProcessingVoice
+                  ? 'bg-indigo-500/20 text-indigo-400 border border-indigo-500/30'
+                  : 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100 dark:hover:bg-indigo-900'
+              }`}
+            >
+              {isListening ? (
+                <>
+                  <Mic className="w-3.5 h-3.5 animate-bounce" />
+                  <span>Listening...</span>
+                </>
+              ) : isProcessingVoice ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>Parsing...</span>
+                </>
+              ) : (
+                <>
+                  <Mic className="w-3.5 h-3.5" />
+                  <span>Voice Brain-Dump</span>
+                </>
+              )}
+            </button>
+
+            <button
+              onClick={onClose}
+              className="p-1 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-600 dark:hover:text-slate-200"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Scrollable Form Body */}
         <form onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto flex-1 text-xs">
+          {voiceNotice && (
+            <div className="p-3 bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 rounded-xl flex items-center gap-2 animate-in fade-in">
+              <Sparkles className="w-4 h-4 text-indigo-500 shrink-0" />
+              <span>{voiceNotice}</span>
+            </div>
+          )}
+
           {error && (
             <div className="p-3 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 text-rose-700 dark:text-rose-400 rounded-xl">
               {error}
@@ -266,14 +378,14 @@ export default function TaskFormModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+              className="px-4 py-2 font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={loading}
-              className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl shadow-xs transition-colors disabled:opacity-50"
+              className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
             >
               {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : isEditing ? 'Save Changes' : 'Create Task'}
             </button>

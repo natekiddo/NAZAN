@@ -16,10 +16,20 @@ import {
   Trash2,
   Loader2,
   Save,
+  Sparkles,
+  Copy,
+  Check,
+  Send,
+  HelpCircle,
 } from 'lucide-react';
 import { useSessionTimer } from '@/context/SessionTimerContext';
 import { createClient } from '@/lib/supabase/client';
 import { createWorkSession, updateWorkSession } from '@/lib/actions/sessions';
+import {
+  solveBlockerAction,
+  generateDailyStandupAction,
+  postStandupToChatAction,
+} from '@/lib/actions/ai';
 import { Project, Task } from '@/types';
 
 export default function SessionModal() {
@@ -44,6 +54,21 @@ export default function SessionModal() {
   const [personalNotes, setPersonalNotes] = useState<string>('');
   const [filesWorkedOn, setFilesWorkedOn] = useState<string[]>([]);
   const [fileInput, setFileInput] = useState<string>('');
+
+  // AI Unblock & Daily Standup State
+  const [isSolvingBlocker, setIsSolvingBlocker] = useState(false);
+  const [blockerSolution, setBlockerSolution] = useState<{
+    rootCause: string;
+    solutions: string[];
+    suggestedAction: string;
+  } | null>(null);
+
+  const [isGeneratingStandup, setIsGeneratingStandup] = useState(false);
+  const [standupModalOpen, setStandupModalOpen] = useState(false);
+  const [standupContent, setStandupContent] = useState('');
+  const [copiedStandup, setCopiedStandup] = useState(false);
+  const [isPostingChat, setIsPostingChat] = useState(false);
+  const [chatPostSuccess, setChatPostSuccess] = useState(false);
 
   // Fetch projects when modal opens
   useEffect(() => {
@@ -101,10 +126,10 @@ export default function SessionModal() {
       setPersonalNotes('');
       setFilesWorkedOn([]);
     }
-    setErrorMsg(null);
+    setBlockerSolution(null);
   }, [isLogModalOpen, modalPrefill]);
 
-  // Load tasks when project selection changes
+  // When project changes, fetch its incomplete tasks
   useEffect(() => {
     if (!projectId) {
       setTasks([]);
@@ -142,6 +167,50 @@ export default function SessionModal() {
 
   const handleAddDuration = (mins: number) => {
     setDurationMins((prev) => Math.max(5, prev + mins));
+  };
+
+  const handleSolveBlocker = async () => {
+    if (!blockers.trim()) return;
+    setIsSolvingBlocker(true);
+    const selectedProj = projects.find((p) => p.id === projectId);
+    const res = await solveBlockerAction(blockers.trim(), selectedProj?.name);
+    setIsSolvingBlocker(false);
+    if (res.solution) {
+      setBlockerSolution(res.solution);
+    }
+  };
+
+  const handleApplySuggestedAction = (actionText: string) => {
+    setNextAction(actionText);
+    setBlockerSolution(null);
+  };
+
+  const handleGenerateStandup = async () => {
+    setIsGeneratingStandup(true);
+    const res = await generateDailyStandupAction(projectId || undefined);
+    setIsGeneratingStandup(false);
+    if (res.standup) {
+      setStandupContent(res.standup);
+      setStandupModalOpen(true);
+    }
+  };
+
+  const handleCopyStandup = () => {
+    if (!standupContent) return;
+    navigator.clipboard.writeText(standupContent);
+    setCopiedStandup(true);
+    setTimeout(() => setCopiedStandup(false), 2000);
+  };
+
+  const handlePostStandupToChat = async () => {
+    if (!standupContent) return;
+    setIsPostingChat(true);
+    const res = await postStandupToChatAction(standupContent);
+    setIsPostingChat(false);
+    if ('success' in res && res.success) {
+      setChatPostSuccess(true);
+      setTimeout(() => setChatPostSuccess(false), 3000);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -205,7 +274,6 @@ export default function SessionModal() {
           return;
         }
 
-        // If this was recording from an active timer, discard/clear the active timer from state
         discardTimer();
       }
 
@@ -218,15 +286,15 @@ export default function SessionModal() {
     }
   };
 
-  const isEditing = Boolean(modalPrefill?.isEditing);
+  const isEditing = modalPrefill?.isEditing;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-200">
-      <div className="w-full max-w-2xl bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 my-8 overflow-hidden flex flex-col max-h-[92vh]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
+      <div className="w-full max-w-2xl max-h-[90vh] flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-800 shrink-0 bg-slate-50/50 dark:bg-slate-950/50">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-800 shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400">
+            <div className="p-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400">
               <Clock className="w-5 h-5" />
             </div>
             <div>
@@ -381,7 +449,7 @@ export default function SessionModal() {
               Next Action (Immediate step when you resume)
             </label>
             <p className="text-[11px] text-indigo-800/80 dark:text-indigo-300/80">
-              This will automatically update your project's next action and appear directly on your dashboard.
+              This will automatically update your project&apos;s next action and appear directly on your dashboard.
             </p>
             <input
               type="text"
@@ -395,10 +463,27 @@ export default function SessionModal() {
           {/* Blockers & Decisions in 2-col */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1.5">
-                <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
-                Problems / Blockers Encountered (Optional)
-              </label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
+                  Problems / Blockers Encountered
+                </label>
+                {blockers.trim().length > 3 && (
+                  <button
+                    type="button"
+                    onClick={handleSolveBlocker}
+                    disabled={isSolvingBlocker}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 cursor-pointer"
+                  >
+                    {isSolvingBlocker ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <Sparkles className="w-3 h-3 text-indigo-500" />
+                    )}
+                    <span>Unblock with Gemini</span>
+                  </button>
+                )}
+              </div>
               <textarea
                 rows={2}
                 value={blockers}
@@ -406,6 +491,45 @@ export default function SessionModal() {
                 placeholder="e.g. Next.js Turbopack path resolution warnings, SSL certificate error during npm install"
                 className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 focus:outline-none resize-none"
               />
+
+              {/* Blocker Solution Preview card */}
+              {blockerSolution && (
+                <div className="mt-2 p-3 bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-xl space-y-2 animate-in fade-in">
+                  <div className="flex items-center justify-between text-amber-800 dark:text-amber-300 font-bold text-[11px]">
+                    <span className="flex items-center gap-1">
+                      <Sparkles className="w-3.5 h-3.5" />
+                      Gemini Unblock Recommendation
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setBlockerSolution(null)}
+                      className="text-amber-600 hover:text-amber-900"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-slate-700 dark:text-slate-300">
+                    <strong>Cause:</strong> {blockerSolution.rootCause}
+                  </p>
+                  <div className="space-y-1">
+                    <p className="font-semibold text-[11px] text-slate-900 dark:text-slate-100">Recommended Steps:</p>
+                    {blockerSolution.solutions.map((sol, idx) => (
+                      <p key={idx} className="text-[11px] text-slate-600 dark:text-slate-400">
+                        {sol}
+                      </p>
+                    ))}
+                  </div>
+                  {blockerSolution.suggestedAction && (
+                    <button
+                      type="button"
+                      onClick={() => handleApplySuggestedAction(blockerSolution.suggestedAction)}
+                      className="w-full mt-1.5 py-1.5 px-2 bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-[11px] rounded-lg transition-colors cursor-pointer"
+                    >
+                      Use as Next Action: &quot;{blockerSolution.suggestedAction}&quot;
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
 
             <div>
@@ -417,7 +541,7 @@ export default function SessionModal() {
                 rows={2}
                 value={decisionsMade}
                 onChange={(e) => setDecisionsMade(e.target.value)}
-                placeholder="e.g. Used @google/genai SDK instead of older community wrappers; configured server actions for session logging"
+                placeholder="e.g. Configured server actions for session logging; pinned dependencies"
                 className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 focus:outline-none resize-none"
               />
             </div>
@@ -489,29 +613,107 @@ export default function SessionModal() {
           </div>
 
           {/* Footer Submit Buttons */}
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-800 shrink-0">
+          <div className="flex items-center justify-between gap-3 pt-4 border-t border-slate-200 dark:border-slate-800 shrink-0">
             <button
               type="button"
-              onClick={closeLogModal}
-              className="px-4 py-2 text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors"
+              onClick={handleGenerateStandup}
+              disabled={isGeneratingStandup}
+              className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100 dark:hover:bg-indigo-900 transition-colors cursor-pointer"
             >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={loading || !projectId}
-              className="flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-semibold text-xs rounded-xl shadow-md transition-colors cursor-pointer"
-            >
-              {loading ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
+              {isGeneratingStandup ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
-                <Save className="w-4 h-4" />
+                <Sparkles className="w-3.5 h-3.5 text-indigo-500" />
               )}
-              {isEditing ? 'Save Changes' : 'Record & Save Stopping Point'}
+              <span>Daily Standup Handoff</span>
             </button>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={closeLogModal}
+                className="px-4 py-2 text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={loading || !projectId}
+                className="flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-semibold text-xs rounded-xl shadow-md transition-colors cursor-pointer"
+              >
+                {loading ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Save className="w-4 h-4" />
+                )}
+                {isEditing ? 'Save Changes' : 'Record & Save Stopping Point'}
+              </button>
+            </div>
           </div>
         </form>
       </div>
+
+      {/* Standup Dialog */}
+      {standupModalOpen && (
+        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-in fade-in">
+          <div className="w-full max-w-lg p-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="p-2 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400">
+                  <Sparkles className="w-4.5 h-4.5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Daily Standup &amp; Team Handoff
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Generated from your recent sessions, completed tasks, and stopping points.
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setStandupModalOpen(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-3.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl max-h-72 overflow-y-auto font-mono text-[11px] text-slate-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed">
+              {standupContent}
+            </div>
+
+            <div className="flex items-center justify-between pt-2">
+              <button
+                type="button"
+                onClick={handleCopyStandup}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors cursor-pointer"
+              >
+                {copiedStandup ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedStandup ? 'Copied to Clipboard!' : 'Copy to Clipboard'}</span>
+              </button>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handlePostStandupToChat}
+                  disabled={isPostingChat || chatPostSuccess}
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition-all cursor-pointer shadow-xs disabled:opacity-60"
+                >
+                  {isPostingChat ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : chatPostSuccess ? (
+                    <Check className="w-3.5 h-3.5 text-emerald-300" />
+                  ) : (
+                    <Send className="w-3.5 h-3.5" />
+                  )}
+                  <span>{chatPostSuccess ? 'Posted to #general!' : 'Post to Team Chat'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

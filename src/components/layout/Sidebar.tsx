@@ -17,6 +17,10 @@ import {
   ChevronLeft,
   ChevronRight,
   BriefcaseBusiness,
+  MessageSquare,
+  Video,
+  Users,
+  CreditCard,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import BrandMark from '@/components/brand/BrandMark';
@@ -45,17 +49,21 @@ const navSections: NavSection[] = [
     ],
   },
   {
-    title: 'Tools',
+    title: 'Collaboration & AI',
     items: [
-      { name: 'Work sessions', href: '/sessions', icon: Clock },
+      { name: 'Team Chat', href: '/chat', icon: MessageSquare, badge: 'Live', badgeColor: 'blue' },
+      { name: 'Voice & Video', href: '/calls', icon: Video },
+      { name: 'Work Sessions', href: '/sessions', icon: Clock },
       { name: 'Google Drive', href: '/drive', icon: HardDrive, badge: 'Drive', badgeColor: 'emerald' },
       { name: 'Files', href: '/files', icon: FileText },
-      { name: 'AI assistant', href: '/ai-assistant', icon: Bot, badge: 'AI', badgeColor: 'purple' },
+      { name: 'AI Assistant', href: '/ai-assistant', icon: Bot, badge: 'AI', badgeColor: 'purple' },
     ],
   },
   {
-    title: 'Account',
+    title: 'Management',
     items: [
+      { name: 'Members & Roles', href: '/workspace/members', icon: Users },
+      { name: 'Plans & Billing', href: '/pricing', icon: CreditCard, badge: 'Pro', badgeColor: 'amber' },
       { name: 'Notifications', href: '/notifications', icon: Bell },
       { name: 'Settings', href: '/settings', icon: Settings },
     ],
@@ -165,6 +173,12 @@ export default function Sidebar() {
                           'sidebar-expanded-content mono-label rounded-md border px-1.5 py-0.5 text-[9px] font-medium',
                           item.badgeColor === 'emerald'
                             ? 'border-emerald-500/30 text-emerald-700 dark:text-emerald-400'
+                            : item.badgeColor === 'blue'
+                            ? 'border-blue-500/30 text-blue-700 dark:text-blue-400'
+                            : item.badgeColor === 'purple'
+                            ? 'border-purple-500/30 text-purple-700 dark:text-purple-400'
+                            : item.badgeColor === 'amber'
+                            ? 'border-amber-500/30 text-amber-700 dark:text-amber-400'
                             : 'border-slate-200 text-slate-500 dark:border-white/15 dark:text-slate-400'
                         )}
                       >

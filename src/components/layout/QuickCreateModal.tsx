@@ -2,9 +2,10 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { X, FolderGit2, CheckSquare, Plus, Loader2, Clock, Sparkles } from 'lucide-react';
+import { X, FolderGit2, CheckSquare, Plus, Loader2, Clock, Sparkles, Mic } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { useSessionTimer } from '@/context/SessionTimerContext';
+import { parseVoiceTaskAction } from '@/lib/actions/ai';
 
 interface QuickCreateModalProps {
   isOpen: boolean;
@@ -27,7 +28,75 @@ export default function QuickCreateModal({ isOpen, onClose }: QuickCreateModalPr
   const [projectCategory, setProjectCategory] = useState('Full-Stack Web');
   const [projectPriority, setProjectPriority] = useState<'Low' | 'Medium' | 'High' | 'Urgent'>('Medium');
 
+  // Voice State
+  const [isListening, setIsListening] = useState(false);
+  const [isProcessingVoice, setIsProcessingVoice] = useState(false);
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
+
   if (!isOpen) return null;
+
+  const startVoiceRecording = () => {
+    if (typeof window === 'undefined') return;
+
+    const SpeechRecognition =
+      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+      setVoiceNotice('Speech recognition is not supported in this browser. Try Chrome or Edge.');
+      setTimeout(() => setVoiceNotice(null), 4000);
+      return;
+    }
+
+    try {
+      const recognition = new SpeechRecognition();
+      recognition.lang = 'en-US';
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+
+      setIsListening(true);
+      setVoiceNotice('Listening... Speak your task, priority, and deadline.');
+
+      recognition.onresult = async (event: any) => {
+        const transcript = event.results[0][0].transcript;
+        setIsListening(false);
+        setIsProcessingVoice(true);
+        setVoiceNotice(`Parsing with Gemini: "${transcript}"`);
+
+        const res = await parseVoiceTaskAction(transcript);
+        setIsProcessingVoice(false);
+
+        if (res.task) {
+          setTaskTitle(res.task.title);
+          if (res.task.dueDate) setTaskDueDate(res.task.dueDate);
+          if (res.task.priority) {
+            const p = res.task.priority;
+            const mapped =
+              p === 'urgent' ? 'Urgent' : p === 'high' ? 'High' : p === 'low' ? 'Low' : 'Medium';
+            setTaskPriority(mapped as any);
+          }
+          setVoiceNotice('✨ Task fields auto-populated by Gemini!');
+          setTimeout(() => setVoiceNotice(null), 3500);
+        }
+      };
+
+      recognition.onerror = (event: any) => {
+        setIsListening(false);
+        setIsProcessingVoice(false);
+        setVoiceNotice(`Microphone notice: ${event.error || 'Access denied'}`);
+        setTimeout(() => setVoiceNotice(null), 3000);
+      };
+
+      recognition.onend = () => {
+        setIsListening(false);
+      };
+
+      recognition.start();
+    } catch {
+      setIsListening(false);
+      setVoiceNotice('Could not start microphone.');
+      setTimeout(() => setVoiceNotice(null), 3000);
+    }
+  };
 
   const handleCreateTask = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -132,10 +201,48 @@ export default function QuickCreateModal({ isOpen, onClose }: QuickCreateModalPr
         <div className="p-6">
           {activeTab === 'task' && (
             <form onSubmit={handleCreateTask} className="space-y-4">
+              {voiceNotice && (
+                <div className="p-3 bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 rounded-xl flex items-center gap-2 text-xs animate-in fade-in">
+                  <Sparkles className="w-4 h-4 text-indigo-500 shrink-0" />
+                  <span>{voiceNotice}</span>
+                </div>
+              )}
+
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                  Task Title
-                </label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                    Task Title
+                  </label>
+                  <button
+                    type="button"
+                    onClick={startVoiceRecording}
+                    disabled={isListening || isProcessingVoice}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold transition-all cursor-pointer ${
+                      isListening
+                        ? 'bg-rose-500 text-white animate-pulse'
+                        : isProcessingVoice
+                        ? 'bg-indigo-500/20 text-indigo-400'
+                        : 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100'
+                    }`}
+                  >
+                    {isListening ? (
+                      <>
+                        <Mic className="w-3 h-3 animate-bounce" />
+                        <span>Listening...</span>
+                      </>
+                    ) : isProcessingVoice ? (
+                      <>
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                        <span>Parsing...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Mic className="w-3 h-3" />
+                        <span>Voice Brain-Dump</span>
+                      </>
+                    )}
+                  </button>
+                </div>
                 <input
                   type="text"
                   required
