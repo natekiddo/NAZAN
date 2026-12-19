@@ -3,10 +3,13 @@
 import Link from 'next/link';
 import { ArrowRight, Check, Moon, Sun } from 'lucide-react';
 import BrandMark from '@/components/brand/BrandMark';
+import { useState } from 'react';
 import { useTheme } from '@/context/ThemeContext';
+import { Currency, PlanTier, DEFAULT_TIERS, formatMoney } from '@/lib/billing/pricing';
 
-export default function PricingSection({ standalone = false }: { standalone?: boolean }) {
+export default function PricingSection({ standalone = false, tiers = DEFAULT_TIERS }: { standalone?: boolean; tiers?: PlanTier[] }) {
   const { theme, toggleTheme } = useTheme();
+  const [currency, setCurrency] = useState<Currency>('ETB');
 
   return (
     <main className="pricing-showcase min-h-screen overflow-hidden bg-[var(--background)] px-4 pb-14 pt-5 text-[var(--foreground)] sm:px-6 sm:pt-8">
@@ -21,27 +24,38 @@ export default function PricingSection({ standalone = false }: { standalone?: bo
         </nav>
 
         <div className="pricing-title-wrap" aria-hidden="true"><h1 className="pricing-display-title">Pricing</h1></div>
-        <div className="pricing-cards relative z-10 mx-auto -mt-4 grid max-w-4xl gap-4 sm:-mt-8 md:grid-cols-2 md:gap-5">
-          <section className="pricing-showcase-card">
-            <p className="pricing-card-kicker">Free workspace</p>
-            <h2 className="pricing-tier">Free</h2>
-            <p className="pricing-card-copy">A simple place to start organizing your projects and next steps.</p>
-            <div className="pricing-card-rule" />
-            <p className="pricing-inclusion"><Check size={15} /> Up to two members, including the owner</p>
-            <p className="pricing-inclusion"><Check size={15} /> Projects, tasks, and work sessions</p>
-            <Link href="/signup" className="pricing-action pricing-action-dark">Get started free <ArrowRight size={15} /></Link>
-          </section>
-          <section className="pricing-showcase-card pricing-showcase-featured">
-            <div className="flex items-center justify-between gap-3"><p className="pricing-card-kicker">Growing teams</p><span className="pricing-model-badge">Subscription required</span></div>
-            <h2 className="pricing-tier">3+ members</h2>
-            <p className="pricing-card-copy">An active subscription is required when your workspace grows beyond two members.</p>
-            <div className="pricing-card-rule" />
-            <p className="pricing-inclusion"><Check size={15} /> Paid pricing will be shared when finalized</p>
-            <p className="pricing-inclusion"><Check size={15} /> No unconfirmed prices or plan limits</p>
-            <a href="mailto:support@projecthub.dev" className="pricing-action pricing-action-outline">Ask about team access <ArrowRight size={15} /></a>
-          </section>
+        <div className="mx-auto mt-2 flex w-fit rounded-full border border-[var(--border)] bg-[var(--card)] p-1 text-xs font-semibold">
+          {(['ETB', 'USD'] as Currency[]).map((c) => (
+            <button key={c} type="button" onClick={() => setCurrency(c)} aria-pressed={currency === c}
+              className={`rounded-full px-4 py-1.5 ${currency === c ? 'bg-[var(--foreground)] text-[var(--background)]' : ''}`}>
+              {c === 'ETB' ? 'Birr (ETB)' : 'Dollar (USD)'}
+            </button>
+          ))}
         </div>
-        <p className="mt-5 text-center text-[10px] text-[var(--muted-foreground)]">Paid pricing has not been published yet.</p>
+        <div className="pricing-cards relative z-10 mx-auto mt-6 grid max-w-6xl gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {tiers.map((tier) => {
+            const isFree = tier.pricing_model === 'free';
+            const unit = currency === 'ETB' ? tier.price_etb : tier.price_usd;
+            const members = tier.max_members === null ? `${tier.min_members}+ members` : tier.min_members === 1 ? `1-${tier.max_members} members` : `${tier.min_members}-${tier.max_members} members`;
+            return (
+              <section key={tier.code} className={`pricing-showcase-card ${tier.code === 'team_medium' ? 'pricing-showcase-featured' : ''}`}>
+                <p className="pricing-card-kicker">{members}</p>
+                <h2 className="pricing-tier">{tier.name}</h2>
+                <p className="pricing-card-copy">
+                  {isFree ? 'Free' : formatMoney(unit, currency)}
+                  {!isFree && (tier.pricing_model === 'per_member' ? ' per member / month' : ' per workspace / month')}
+                </p>
+                <div className="pricing-card-rule" />
+                <p className="pricing-inclusion"><Check size={15} /> Projects, tasks, and work sessions</p>
+                {!isFree && <p className="pricing-inclusion"><Check size={15} /> Team roles and permissions</p>}
+                <Link href={isFree ? '/signup' : '/login?next=/billing'} className={`pricing-action ${isFree ? 'pricing-action-dark' : 'pricing-action-outline'}`}>
+                  {isFree ? 'Get started free' : 'Choose plan'} <ArrowRight size={15} />
+                </Link>
+              </section>
+            );
+          })}
+        </div>
+        <p className="mt-5 text-center text-[10px] text-[var(--muted-foreground)]">Paid plans are billed monthly. Pay with Chapa (Telebirr, cards and more).</p>
       </div>
     </main>
   );

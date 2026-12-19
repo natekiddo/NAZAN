@@ -13,8 +13,7 @@ export function createAdminClient() {
   if (
     !serviceRoleKey ||
     serviceRoleKey === 'your-secret-key-here' ||
-    serviceRoleKey.trim() === '' ||
-    serviceRoleKey.startsWith('sb_secret_')
+    serviceRoleKey.trim() === ''
   ) {
     return null;
   }

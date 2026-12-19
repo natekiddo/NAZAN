@@ -167,7 +167,7 @@ export default function WorkspaceSwitcher({
             </Link>
 
             <Link
-              href="/pricing"
+              href="/billing"
               onClick={() => setIsOpen(false)}
               className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors"
             >

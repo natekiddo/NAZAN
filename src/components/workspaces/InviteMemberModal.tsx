@@ -110,7 +110,7 @@ export default function InviteMemberModal({
               Free workspaces support up to 2 members (including the owner). An active Team subscription is required to invite a 3rd member.
             </p>
             <Link
-              href="/pricing"
+              href="/billing"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-bold text-xs hover:bg-amber-400 transition-colors"
             >
               <CreditCard className="w-3.5 h-3.5" />
@@ -124,7 +124,7 @@ export default function InviteMemberModal({
             <p>{error}</p>
             {requiresUpgrade && (
               <Link
-                href="/pricing"
+                href="/billing"
                 className="inline-flex items-center gap-1 text-xs text-indigo-400 font-bold hover:underline"
               >
                 View Plans &amp; Upgrade Options &rarr;

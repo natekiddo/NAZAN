@@ -1,25 +1,33 @@
 import { NextResponse } from 'next/server';
+import { randomBytes } from 'crypto';
 import { createClient } from '@/lib/supabase/server';
 import { getGoogleOAuthUrl, hasGoogleOAuthCredentials } from '@/lib/google-drive';
 
-if (typeof process !== 'undefined') {
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
-}
+const GOOGLE_OAUTH_STATE_COOKIE = 'projecthub_gdrive_oauth_state';
 
 export async function GET() {
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
 
-  // Support both logged-in Supabase user and local developer session
-  const userId = user?.id || 'dev_session_' + Date.now();
-
-  if (!hasGoogleOAuthCredentials()) {
-    return NextResponse.redirect(
-      new URL('/drive?error=missing_credentials', appUrl)
-    );
+  // Connecting Drive always requires a real, logged-in user.
+  if (!user) {
+    return NextResponse.redirect(new URL('/login', appUrl));
   }
 
-  const authUrl = getGoogleOAuthUrl(userId);
-  return NextResponse.redirect(authUrl);
+  if (!hasGoogleOAuthCredentials()) {
+    return NextResponse.redirect(new URL('/drive?error=missing_credentials', appUrl));
+  }
+
+  // Random, single-use state bound to this browser via an httpOnly cookie (CSRF protection).
+  const state = randomBytes(32).toString('hex');
+  const response = NextResponse.redirect(getGoogleOAuthUrl(state));
+  response.cookies.set(GOOGLE_OAUTH_STATE_COOKIE, state, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    maxAge: 10 * 60,
+    path: '/api/auth/google',
+  });
+  return response;
 }

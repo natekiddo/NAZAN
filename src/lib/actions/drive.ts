@@ -1,9 +1,5 @@
 'use server';
 
-if (typeof process !== 'undefined') {
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
-}
-
 import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
@@ -16,24 +12,41 @@ import {
 } from '@/lib/google-drive';
 import { Integration, FileItem } from '@/types';
 
-export async function getDriveIntegrationStatus() {
-  // 1. Check HTTP-only cookie first (failproof & instant)
-  const cookieStore = await cookies();
-  const gdriveCookie = cookieStore.get('projecthub_gdrive_auth')?.value;
+type DriveCookie = {
+  access_token?: string;
+  refresh_token?: string | null;
+  expires_at?: string;
+  email?: string;
+  name?: string;
+  user_id?: string;
+};
 
-  if (gdriveCookie) {
-    try {
-      const data = JSON.parse(gdriveCookie);
-      if (data.access_token) {
-        return {
-          connected: true,
-          status: 'active',
-          email: data.email || undefined,
-          name: data.name || undefined,
-          expiresAt: data.expires_at,
-        };
-      }
-    } catch {}
+// Returns the Drive cookie only if it was issued to the currently logged-in user.
+async function readDriveCookie(): Promise<DriveCookie | null> {
+  const raw = (await cookies()).get('projecthub_gdrive_auth')?.value;
+  if (!raw) return null;
+  try {
+    const data = JSON.parse(raw) as DriveCookie;
+    const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user || !data.user_id || data.user_id !== user.id) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+export async function getDriveIntegrationStatus() {
+  // 1. Check HTTP-only cookie first (only if it belongs to the current user)
+  const data = await readDriveCookie();
+  if (data?.access_token) {
+    return {
+      connected: true,
+      status: 'active',
+      email: data.email || undefined,
+      name: data.name || undefined,
+      expiresAt: data.expires_at,
+    };
   }
 
   // 2. Fallback to Supabase database check
@@ -75,16 +88,11 @@ export async function getUserDriveAccessToken(): Promise<string | null> {
   let expiresAt: string | null = null;
 
   // 1. Read token from cookie first
-  const cookieStore = await cookies();
-  const gdriveCookie = cookieStore.get('projecthub_gdrive_auth')?.value;
-
-  if (gdriveCookie) {
-    try {
-      const data = JSON.parse(gdriveCookie);
-      token = data.access_token;
-      refreshToken = data.refresh_token;
-      expiresAt = data.expires_at;
-    } catch {}
+  const cookieData = await readDriveCookie();
+  if (cookieData) {
+    token = cookieData.access_token ?? null;
+    refreshToken = cookieData.refresh_token ?? null;
+    expiresAt = cookieData.expires_at ?? null;
   }
 
   // 2. Fallback to database if not in cookie
@@ -136,13 +144,7 @@ export async function fetchUserDriveFiles(searchQuery?: string) {
   let refreshToken: string | null = null;
 
   // Get refresh token for retry fallback
-  const cookieStore = await cookies();
-  const gdriveCookie = cookieStore.get('projecthub_gdrive_auth')?.value;
-  if (gdriveCookie) {
-    try {
-      refreshToken = JSON.parse(gdriveCookie).refresh_token;
-    } catch {}
-  }
+  refreshToken = (await readDriveCookie())?.refresh_token ?? null;
 
   if (!token) {
     return { error: 'Google Drive is not connected', files: [] };
@@ -215,8 +217,7 @@ export async function linkDriveFileToProject(
 
 export async function disconnectDriveIntegration() {
   // 1. Clear cookie
-  const cookieStore = await cookies();
-  cookieStore.delete('projecthub_gdrive_auth');
+  (await cookies()).delete('projecthub_gdrive_auth');
 
   // 2. Delete database record if present
   try {

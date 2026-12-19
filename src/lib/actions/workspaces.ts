@@ -1,9 +1,5 @@
 'use server';
 
-if (typeof process !== 'undefined') {
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
-}
-
 import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
 import crypto from 'crypto';
@@ -346,6 +342,21 @@ export async function getWorkspaceInvitations(workspaceId: string): Promise<Work
  * Send an email invitation to collaborate in a workspace
  * Enforces the Free 2-Member Limit on the server!
  */
+
+const FREE_MEMBER_LIMIT = 2;
+
+/** Member cap for a workspace: active paid subscription's seats, otherwise the Free limit. */
+async function getMemberLimit(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  workspaceId: string
+): Promise<number> {
+  try {
+    const { data, error } = await supabase.rpc('workspace_member_limit', { p_workspace_id: workspaceId });
+    if (!error && typeof data === 'number') return data;
+  } catch {}
+  return FREE_MEMBER_LIMIT; // migration not applied yet: fail closed to the Free limit
+}
+
 export async function inviteWorkspaceMember(
   workspaceId: string,
   email: string,
@@ -393,12 +404,12 @@ export async function inviteWorkspaceMember(
     .select('id', { count: 'exact', head: true })
     .eq('workspace_id', workspaceId);
 
-  const plan = workspace?.plan || 'free';
   const memberCount = currentMemberCount || 1;
+  const memberLimit = await getMemberLimit(supabase, workspaceId);
 
-  if (plan === 'free' && memberCount >= 2) {
+  if (memberCount >= memberLimit) {
     return {
-      error: 'Free plan limit reached (maximum 2 workspace members). An active Team subscription is required for 3 or more members.',
+      error: `Your plan allows up to ${memberLimit} members. Upgrade the workspace plan on the Billing page to add more.`,
       requiresUpgrade: true,
     };
   }
@@ -517,9 +528,10 @@ export async function acceptWorkspaceInvitation(token: string) {
     .select('id', { count: 'exact', head: true })
     .eq('workspace_id', workspaceId);
 
-  if (workspace?.plan === 'free' && (currentMembers || 0) >= 2) {
+  const acceptLimit = await getMemberLimit(supabase, workspaceId);
+  if ((currentMembers || 0) >= acceptLimit) {
     return {
-      error: 'This workspace has reached the Free plan limit of 2 members. The owner must upgrade to a Team plan before you can join.',
+      error: `This workspace has reached its plan limit of ${acceptLimit} members. The owner must upgrade the plan before you can join.`,
       requiresUpgrade: true,
     };
   }
@@ -532,6 +544,13 @@ export async function acceptWorkspaceInvitation(token: string) {
     custom_permissions: {},
   });
 
+  if (joinErr && joinErr.message?.includes('MEMBER_LIMIT_REACHED')) {
+    // The database enforces the limit too, so two people joining at once cannot exceed it.
+    return {
+      error: 'This workspace has reached its plan limit. The owner must upgrade the plan before you can join.',
+      requiresUpgrade: true,
+    };
+  }
   if (joinErr && !joinErr.message?.includes('duplicate')) {
     return { error: joinErr.message };
   }

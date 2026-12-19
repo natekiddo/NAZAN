@@ -1,9 +1,5 @@
 import { createClient } from '@/lib/supabase/server';
 
-if (typeof process !== 'undefined') {
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
-}
-
 export interface GoogleDriveFile {
   id: string;
   name: string;
@@ -24,7 +20,7 @@ export function hasGoogleOAuthCredentials(): boolean {
   return !isPlaceholder(clientId) && !isPlaceholder(clientSecret);
 }
 
-export function getGoogleOAuthUrl(userId: string): string {
+export function getGoogleOAuthUrl(state: string): string {
   const clientId = process.env.GOOGLE_CLIENT_ID;
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
   const redirectUri = `${appUrl}/api/auth/google/callback`;
@@ -43,7 +39,7 @@ export function getGoogleOAuthUrl(userId: string): string {
     scope,
     access_type: 'offline',
     prompt: 'consent',
-    state: userId,
+    state,
   });
 
   return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;

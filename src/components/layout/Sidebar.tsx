@@ -63,7 +63,7 @@ const navSections: NavSection[] = [
     title: 'Management',
     items: [
       { name: 'Members & Roles', href: '/workspace/members', icon: Users },
-      { name: 'Plans & Billing', href: '/pricing', icon: CreditCard, badge: 'Pro', badgeColor: 'amber' },
+      { name: 'Plans & Billing', href: '/billing', icon: CreditCard },
       { name: 'Notifications', href: '/notifications', icon: Bell },
       { name: 'Settings', href: '/settings', icon: Settings },
     ],

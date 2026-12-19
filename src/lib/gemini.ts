@@ -1,9 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
 
-if (typeof process !== 'undefined') {
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
-}
-
 let geminiClient: GoogleGenAI | null = null;
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
 
