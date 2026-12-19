@@ -66,7 +66,7 @@ export default function BillingView({ workspaceId, workspaceName, isOwner, overv
     setBusyTier(tier.code);
     const res = await startCheckoutAction(workspaceId, tier.code, currency, tier.pricing_model === 'per_member' ? seats : undefined);
     if (res.success && res.checkoutUrl) {
-      window.location.href = res.checkoutUrl;
+      window.location.assign(res.checkoutUrl);
       return;
     }
     setError(res.error || 'Could not start checkout.');

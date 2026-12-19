@@ -16,7 +16,7 @@ export default function PricingSection({ standalone = false, tiers = DEFAULT_TIE
       <div className="mx-auto max-w-6xl">
         <nav aria-label="Pricing navigation" className="pricing-nav mx-auto flex w-fit items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--card)] p-1.5">
           <Link href="/" aria-label="ProjectHub home" className="flex h-8 items-center gap-2 rounded-full px-2.5 text-xs font-semibold"><BrandMark size={21} /><span className="hidden sm:inline">ProjectHub</span></Link>
-          {standalone && <><a href="/#features" className="pricing-nav-link">Features</a><a href="/#faq" className="pricing-nav-link">FAQ</a></>}
+          {standalone && <><Link href="/#features" className="pricing-nav-link">Features</Link><Link href="/#faq" className="pricing-nav-link">FAQ</Link></>}
           <span aria-current="page" className="pricing-nav-current">Pricing</span>
           <button type="button" onClick={toggleTheme} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`} className="pricing-theme-toggle">{theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}</button>
           <Link href="/login" className="pricing-nav-link">Sign in</Link>

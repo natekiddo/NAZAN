@@ -42,6 +42,7 @@ ALTER TABLE public.chat_messages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.call_sessions ENABLE ROW LEVEL SECURITY;
 
 -- Chat messages policy: workspace members can view messages
+DROP POLICY IF EXISTS "Workspace members can view chat messages" ON public.chat_messages;
 CREATE POLICY "Workspace members can view chat messages"
   ON public.chat_messages FOR SELECT
   USING (
@@ -53,6 +54,7 @@ CREATE POLICY "Workspace members can view chat messages"
   );
 
 -- Chat messages policy: workspace members can insert messages
+DROP POLICY IF EXISTS "Workspace members can post chat messages" ON public.chat_messages;
 CREATE POLICY "Workspace members can post chat messages"
   ON public.chat_messages FOR INSERT
   WITH CHECK (
@@ -65,6 +67,7 @@ CREATE POLICY "Workspace members can post chat messages"
   );
 
 -- Call sessions policy: workspace members can view active calls
+DROP POLICY IF EXISTS "Workspace members can view call sessions" ON public.call_sessions;
 CREATE POLICY "Workspace members can view call sessions"
   ON public.call_sessions FOR SELECT
   USING (
@@ -76,6 +79,7 @@ CREATE POLICY "Workspace members can view call sessions"
   );
 
 -- Call sessions policy: workspace members can create/update call sessions
+DROP POLICY IF EXISTS "Workspace members can create call sessions" ON public.call_sessions;
 CREATE POLICY "Workspace members can create call sessions"
   ON public.call_sessions FOR INSERT
   WITH CHECK (
@@ -87,6 +91,7 @@ CREATE POLICY "Workspace members can create call sessions"
     )
   );
 
+DROP POLICY IF EXISTS "Host can update call session" ON public.call_sessions;
 CREATE POLICY "Host can update call session"
   ON public.call_sessions FOR UPDATE
   USING (

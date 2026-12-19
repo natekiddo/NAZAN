@@ -4,4 +4,8 @@ node_modules/
 !.env.example
 *.tsbuildinfo
 src.zip
-NAZAN/
+desktop.ini
+Thumbs.db
+.DS_Store
+.vercel
+*.patch
